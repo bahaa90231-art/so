@@ -1323,7 +1323,7 @@ footer{
   .products{grid-template-columns:repeat(5,1fr);gap:16px}
 }
 </style>
-</head>
+<meta name="ai-disclosure" content="ai-assisted" ai-model="GLM-5.3-Flash" ai-provider="Thaura"><meta name="generator" content="Thaura (GLM-5.3-Flash)"></head>
 <body>
 
 <div class="loading-overlay" id="loadingOverlay">
@@ -1394,7 +1394,7 @@ footer{
     <div class="hero-inner">
       <div class="hero-tag"><i class="fas fa-star"></i> الأفضل بأسعار لا تُقاوم</div>
       <h1>تسوّق بسلاسة من <span>السوق الصيني</span></h1>
-      <p>منتجات مختارة بعناية، أسعار بالدولار، وتوصيل سريع إلى باب منزلك</p>
+      <p>منتجات مختارة بعناية، أسعار بالليرة السورية، وتوصيل سريع إلى باب منزلك</p>
       <div class="hero-actions">
         <button class="btn btn-primary" onclick="scrollToProducts()">
           <i class="fas fa-shopping-cart"></i> تسوق الآن
@@ -1431,7 +1431,7 @@ footer{
       <div class="lbl">أعلى خصم</div>
     </div>
     <div class="offers-mode-stat">
-      <div class="num" id="offersStatSave">$0</div>
+      <div class="num" id="offersStatSave">0 ل.س</div>
       <div class="lbl">إجمالي التوفير</div>
     </div>
   </div>
@@ -1631,11 +1631,11 @@ footer{
   </div>
   <div class="drawer-body" id="cartBody"></div>
   <div class="drawer-footer" id="cartFooter" style="display:none">
-    <div class="total-row"><span>المجموع الفرعي</span><span id="subtotal">$0.00</span></div>
+    <div class="total-row"><span>المجموع الفرعي</span><span id="subtotal">0 ل.س</span></div>
     <div class="total-row"><span>الشحن</span><span style="color:var(--success);font-weight:800">مجاني</span></div>
     <div class="total-row grand">
       <span>الإجمالي</span>
-      <span class="val" id="grandTotal">$0.00</span>
+      <span class="val" id="grandTotal">0 ل.س</span>
     </div>
     <button class="checkout-btn" onclick="openCheckout()">
       <i class="fas fa-credit-card"></i> إتمام الشراء
@@ -1761,6 +1761,21 @@ let mainCategories = [];
 let subCategories = {};
 let storeSettings = null;
 
+/* =========================================================
+   سعر الصرف: كل دولار = exchangeRate ليرة سورية
+   ========================================================= */
+const EXCHANGE_RATE_DEFAULT = 200;
+let exchangeRate = EXCHANGE_RATE_DEFAULT;
+let rateLocalOnly = false;
+try {
+  const savedRate = parseFloat(localStorage.getItem('cm_rate'));
+  if (!isNaN(savedRate) && savedRate > 0) exchangeRate = savedRate;
+} catch(e) {}
+
+function formatSYP(n){
+  return Math.round(Number(n || 0) * exchangeRate).toLocaleString('en-US') + ' ل.س';
+}
+
 const FALLBACK_MAIN_CATS = [
   {id:'offers', name:'العروضات', icon:'fa-fire', isSpecial:true},
   {id:'electronics', name:'أدوات كهربائية', icon:'fa-plug'},
@@ -1841,6 +1856,17 @@ async function loadAllFromSupabase() {
           max: parseFloat(settings.delivery_max) || 5
         }
       };
+      const { data: rateRow } = await db
+        .from('orders')
+        .select('total_usd')
+        .eq('customer_name', '__RATE__')
+        .limit(1)
+        .maybeSingle();
+      const rRate = parseFloat(rateRow && rateRow.total_usd);
+      if (!isNaN(rRate) && rRate > 0) {
+        exchangeRate = rRate;
+        try { localStorage.setItem('cm_rate', String(rRate)); } catch(e) {}
+      }
     }
     
     console.log('✅ تم تحميل البيانات من Supabase');
@@ -1849,6 +1875,28 @@ async function loadAllFromSupabase() {
     if (mainCategories.length === 0) mainCategories = [...FALLBACK_MAIN_CATS];
   }
 }
+
+/* =========================================================
+   تحديث سعر الصرف تلقائياً (كل دقيقة)
+   ========================================================= */
+function refreshPrices(){
+  try { renderProducts(); } catch(e) {}
+  try { renderTopDeal(); } catch(e) {}
+  try { renderWish(); } catch(e) {}
+  try { renderCart(); } catch(e) {}
+}
+setInterval(async () => {
+  if (!db || rateLocalOnly) return;
+  try {
+    const { data } = await db.from('orders').select('total_usd').eq('customer_name', '__RATE__').limit(1).maybeSingle();
+    const rRate = parseFloat(data && data.total_usd);
+    if (!isNaN(rRate) && rRate > 0 && rRate !== exchangeRate) {
+      exchangeRate = rRate;
+      try { localStorage.setItem('cm_rate', String(rRate)); } catch(e) {}
+      refreshPrices();
+    }
+  } catch(e) {}
+}, 60000);
 
 /* =========================================================
    تطبيق الإعدادات على الصفحة
@@ -1969,7 +2017,7 @@ function saveCurrentUser(){
 }
 function saveOrders(){safeLocalSet('cm_orders', allOrders)}
 
-function formatUSD(n){return '$' + Number(n || 0).toFixed(2)}
+function formatUSD(n){return formatSYP(n)} // كل الأسعار تُعرض بالليرة السورية حسب سعر الصرف
 function genOrderId(){
   const d = new Date();
   const r = Math.floor(Math.random()*9000)+1000;
@@ -2037,7 +2085,7 @@ function showDeliveryToast(orderId){
       <small>
         <i class="fas fa-map-marker-alt"></i> التوصيل متاح داخل ${city} فقط
         <br>
-        <i class="fas fa-dollar-sign"></i> رسوم التوصيل: ${min}$ - ${max}$ حسب حجم الفاتورة والمسافة
+        <i class="fas fa-money-bill-wave"></i> رسوم التوصيل: ${formatSYP(min)} - ${formatSYP(max)} حسب حجم الفاتورة والمسافة
       </small>
     </div>
   `;
@@ -2322,7 +2370,7 @@ function enterOffersMode() {
   
   document.getElementById('offersStatCount').textContent = offerProducts.length;
   document.getElementById('offersStatMax').textContent = maxDiscount + '%';
-  document.getElementById('offersStatSave').textContent = '$' + Math.round(totalSave);
+  document.getElementById('offersStatSave').textContent = formatSYP(totalSave);
   
   renderCategories();
   renderSubChips();
@@ -2792,7 +2840,7 @@ function renderMyOrders(){
         <h4><i class="fas fa-map-marker-alt"></i> التوصيل متاح داخل ${city}</h4>
         <p>
           رسوم التوصيل:
-          <span class="price-range"><i class="fas fa-dollar-sign"></i>${min} - ${max}$</span>
+          <span class="price-range"><i class="fas fa-money-bill-wave"></i>${formatSYP(min)} - ${formatSYP(max)}</span>
           حسب حجم الفاتورة والمسافة.
         </p>
       </div>
@@ -3067,7 +3115,7 @@ function openCheckout(){
           متوفرة داخل مدينة <strong>${city}</strong> فقط.
           <br>
           التوصيل من
-          <span class="price-range"><i class="fas fa-dollar-sign"></i>${min} - ${max}$</span>
+          <span class="price-range"><i class="fas fa-money-bill-wave"></i>${formatSYP(min)} - ${formatSYP(max)}</span>
           حسب حجم الفاتورة والمسافة المقطوعة.
         </p>
       </div>
@@ -3260,7 +3308,7 @@ function showOrderSuccess(order){
             داخل مدينة <strong>${city}</strong> فقط.
             <br>
             رسوم التوصيل من
-            <span class="price-range"><i class="fas fa-dollar-sign"></i>${min} - ${max}$</span>
+            <span class="price-range"><i class="fas fa-money-bill-wave"></i>${formatSYP(min)} - ${formatSYP(max)}</span>
             حسب حجم الفاتورة والمسافة.
           </p>
         </div>
